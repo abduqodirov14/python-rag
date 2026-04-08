@@ -1,69 +1,120 @@
-# AELIS Python RAG Toolkit
+# AELIS RAG Core
 
-Bu papka noutbukning o'zida ishlatish uchun tayyorlangan alohida AI-core qatlam.
-Maqsad: ma'lumotni chunklash, local vector bazaga indekslash va qat'iy grounded prompt bilan query qilish.
+A lightweight, offline-first Retrieval-Augmented Generation (RAG) pipeline built for the AELIS AI system. Designed to run entirely on local hardware — no cloud dependency required.
 
-## Nima bor
+---
 
-- `chunker.py`: `knowledge.json` va `library/` papkasini chunklarga bo'ladi.
-- `build_chroma.py`: chunklarni persistent ChromaDB collection ichiga yozadi.
-- `query_engine.py`: collectiondan qidiradi va grounded prompt bilan javob skeletini chiqaradi.
-- `prompting.py`: "bilmayman" qoidali qat'iy system prompt.
+## Overview
 
-## Tavsiya etilgan install
+This module handles the full knowledge ingestion and retrieval lifecycle:
 
-```bash
-pip install -r python_rag/requirements.txt
+1. **Chunking** — splits raw knowledge documents into semantically coherent segments
+2. **Indexing** — embeds chunks into a persistent local vector store (ChromaDB)
+3. **Querying** — retrieves relevant context and constructs a grounded system prompt ready for any LLM backend
+
+The architecture is intentionally decoupled. The retrieval layer is completely independent of the generation layer, meaning you can swap out the LLM (Ollama, OpenAI, Gemini, etc.) without touching the pipeline.
+
+---
+
+## Project Structure
+
+```
+python_rag/
+├── chunker.py          # Document ingestion & chunking
+├── build_chroma.py     # Vector store builder (ChromaDB)
+├── query_engine.py     # Semantic search & prompt construction
+├── prompting.py        # Strict grounded system prompt template
+├── knowledge.json      # Primary knowledge base
+├── library/            # Additional knowledge documents
+├── output/             # Generated chunk artifacts
+│   └── chunks.jsonl
+├── storage/            # Persistent vector database
+│   └── chroma/
+└── requirements.txt
 ```
 
-Asosiy 3 ta kutubxona:
+---
 
-1. `chromadb`
-2. `sentence-transformers`
-3. `tqdm`
+## Installation
 
-## 1. Chunk tayyorlash
+```bash
+pip install -r requirements.txt
+```
+
+**Core dependencies:**
+
+| Package | Purpose |
+|---|---|
+| `chromadb` | Local vector store |
+| `sentence-transformers` | Embedding model |
+| `tqdm` | Progress tracking |
+
+---
+
+## Usage
+
+### Step 1 — Chunk the knowledge base
+
+Reads `knowledge.json` and all documents under `library/`, splits them into chunks, and writes output to `output/chunks.jsonl`.
 
 ```bash
 python python_rag/chunker.py
 ```
 
-Output:
+### Step 2 — Build the vector index
 
-`python_rag/output/chunks.jsonl`
-
-## 2. Chroma collection qurish
+Embeds all chunks and stores them in a persistent ChromaDB collection named `aelis_knowledge`.
 
 ```bash
 python python_rag/build_chroma.py --reset
 ```
 
-Collection default:
+> The `--reset` flag clears and rebuilds the collection from scratch. Omit it for incremental updates.
 
-`aelis_knowledge`
+**Storage path:** `python_rag/storage/chroma`
 
-Persist papka:
+### Step 3 — Query the knowledge base
 
-`python_rag/storage/chroma`
-
-## 3. Query qilish
+Performs semantic search over the vector store and returns a structured JSON response.
 
 ```bash
-python python_rag/query_engine.py --query "AELIS memory qanday ishlaydi?"
+python python_rag/query_engine.py --query "How does AELIS memory work?"
 ```
 
-Bu command sizga quyidagilarni JSON ko'rinishida beradi:
+**Response includes:**
 
-- retrieval asosidagi javob
-- topilgan source'lar
-- keyin local LLM yoki API'ga uzatish mumkin bo'lgan grounded `system_prompt`
+```json
+{
+  "answer": "...",
+  "sources": ["doc_1", "doc_3"],
+  "system_prompt": "You are AELIS. Answer only based on the following context..."
+}
+```
 
-## Keyingi bosqich
+The `system_prompt` field is ready to be passed directly to any LLM API or local model.
 
-PC kelganda shu qatlamga quyidagilardan bittasini ulaysiz:
+---
 
-- Ollama local model
-- OpenAI API
-- FastAPI query endpoint
+## Extending the Pipeline
 
-Shunda hozirgi chunk/vector pipeline'ni o'zgartirmasdan faqat generation qatlamini almashtirasiz.
+The generation layer is intentionally not included in this module. You can plug in any backend:
+
+- **Local inference** — [Ollama](https://ollama.com) with Mistral, LLaMA, Gemma
+- **Cloud API** — OpenAI, Anthropic, Google Gemini
+- **REST endpoint** — wrap `query_engine.py` in a FastAPI service
+
+The chunk/vector pipeline remains untouched regardless of which generation backend you choose.
+
+---
+
+## Design Philosophy
+
+- **Grounded responses only** — the system prompt enforces strict context-awareness. The model is explicitly instructed to say *"I don't know"* rather than hallucinate.
+- **Offline-first** — all embedding and retrieval runs locally with no external API calls.
+- **Modular** — each stage (chunk → embed → retrieve → prompt) is independently testable and replaceable.
+
+---
+
+## License
+
+Internal use — AELIS AI System.
